@@ -1,0 +1,1298 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = canvas.width;  // 1120
+  const H = canvas.height; // 680
+
+  // UI Elements
+  const hudEl = document.getElementById("hud");
+  const controlsBarEl = document.getElementById("controls-bar");
+  const hudLevel = document.getElementById("hud-level");
+  const hudParcels = document.getElementById("hud-parcels");
+  const hudPebbles = document.getElementById("hud-pebbles");
+  const hudTime = document.getElementById("hud-time");
+  const statusBadge = document.getElementById("status-badge");
+  const statusText = document.getElementById("status-text");
+  const alertMeterFill = document.getElementById("alert-meter-fill");
+  const objectiveHint = document.getElementById("objective-hint");
+
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayPause = document.getElementById("overlay-pause");
+  const overlayGameOver = document.getElementById("overlay-gameover");
+  const overlayWin = document.getElementById("overlay-win");
+
+  const btnStart = document.getElementById("btn-start");
+  const btnSound = document.getElementById("btn-sound");
+  const btnRestart = document.getElementById("btn-restart");
+  const btnPause = document.getElementById("btn-pause");
+  const btnResume = document.getElementById("btn-resume");
+  const btnPauseRestart = document.getElementById("btn-pause-restart");
+  const btnRetry = document.getElementById("btn-retry");
+  const btnNext = document.getElementById("btn-next");
+  const btnPlayAgain = document.getElementById("btn-play-again");
+
+  const goReason = document.getElementById("gameover-reason");
+  const goLevel = document.getElementById("go-level");
+  const goParcels = document.getElementById("go-parcels");
+  const winBadge = document.getElementById("win-badge");
+  const winTitle = document.getElementById("win-title");
+  const winSubtitle = document.getElementById("win-subtitle");
+  const winTime = document.getElementById("win-time");
+  const winRank = document.getElementById("win-rank");
+
+  // Audio (Procedural Web Audio)
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playTone(freq, duration, type = "sine", vol = 0.08, slideTo = null) {
+    if (!soundEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  const sfx = {
+    drop() {
+      playTone(523.25, 0.12, "triangle", 0.11);
+      setTimeout(() => playTone(659.25, 0.14, "triangle", 0.1), 75);
+      setTimeout(() => playTone(783.99, 0.22, "triangle", 0.09), 150);
+    },
+    pebble() {
+      playTone(980, 0.05, "sine", 0.07, 420);
+      setTimeout(() => playTone(1240, 0.06, "sine", 0.05, 620), 65);
+    },
+    dash() {
+      playTone(220, 0.14, "sawtooth", 0.05, 90);
+    },
+    alert() {
+      playTone(440, 0.14, "square", 0.08, 660);
+      setTimeout(() => playTone(660, 0.18, "square", 0.08, 880), 110);
+    },
+    suspicious() {
+      playTone(330, 0.12, "triangle", 0.06, 415);
+    },
+    caught() {
+      playTone(260, 0.28, "sawtooth", 0.11, 80);
+    },
+    win() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.24, "triangle", 0.1), i * 95);
+      });
+    }
+  };
+
+  // Level Definitions
+  const LEVELS = [
+    {
+      name: "Alley Courtyard",
+      start: { x: 80, y: 580 },
+      exit: { x: 40, y: 540, w: 72, h: 90 },
+      pebbles: 3,
+      walls: [
+        // Outer border
+        { x: 0, y: 0, w: W, h: 20 },
+        { x: 0, y: H - 20, w: W, h: 20 },
+        { x: 0, y: 0, w: 20, h: H },
+        { x: W - 20, y: 0, w: 20, h: H },
+        // Buildings / cover
+        { x: 180, y: 120, w: 180, h: 160 },
+        { x: 180, y: 400, w: 160, h: 140 },
+        { x: 480, y: 20, w: 150, h: 170 },
+        { x: 490, y: 310, w: 170, h: 150 },
+        { x: 780, y: 140, w: 170, h: 160 },
+        { x: 790, y: 430, w: 190, h: 120 }
+      ],
+      shadows: [
+        { x: 120, y: 295, w: 120, h: 80 },
+        { x: 380, y: 450, w: 95, h: 110 },
+        { x: 675, y: 120, w: 90, h: 120 },
+        { x: 690, y: 490, w: 85, h: 95 },
+        { x: 970, y: 260, w: 110, h: 130 }
+      ],
+      lamps: [
+        { x: 110, y: 110, r: 120 },
+        { x: 420, y: 250, r: 135 },
+        { x: 720, y: 340, r: 140 },
+        { x: 1000, y: 110, r: 125 }
+      ],
+      drops: [
+        { x: 555, y: 225, r: 28, label: "A" },
+        { x: 1015, y: 585, r: 28, label: "B" }
+      ],
+      guards: [
+        {
+          speed: 92,
+          viewDist: 210,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 410, y: 95 },
+            { x: 410, y: 585 }
+          ]
+        },
+        {
+          speed: 88,
+          viewDist: 205,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 710, y: 60 },
+            { x: 1030, y: 60 },
+            { x: 1030, y: 370 },
+            { x: 710, y: 370 }
+          ]
+        },
+        {
+          speed: 78,
+          viewDist: 195,
+          viewAngle: Math.PI / 3.6,
+          waypoints: [
+            { x: 400, y: 590 },
+            { x: 960, y: 590 }
+          ]
+        }
+      ],
+      cameras: []
+    },
+    {
+      name: "Downtown Block",
+      start: { x: 85, y: 340 },
+      exit: { x: 32, y: 295, w: 68, h: 90 },
+      pebbles: 4,
+      walls: [
+        { x: 0, y: 0, w: W, h: 20 },
+        { x: 0, y: H - 20, w: W, h: 20 },
+        { x: 0, y: 0, w: 20, h: H },
+        { x: W - 20, y: 0, w: 20, h: H },
+
+        { x: 170, y: 100, w: 190, h: 110 },
+        { x: 170, y: 470, w: 190, h: 110 },
+        { x: 250, y: 280, w: 120, h: 120 },
+
+        { x: 480, y: 100, w: 140, h: 190 },
+        { x: 480, y: 390, w: 140, h: 190 },
+
+        { x: 730, y: 80, w: 150, h: 140 },
+        { x: 730, y: 280, w: 170, h: 120 },
+        { x: 730, y: 460, w: 150, h: 130 },
+
+        { x: 980, y: 200, w: 120, h: 280 }
+      ],
+      shadows: [
+        { x: 120, y: 230, w: 95, h: 65 },
+        { x: 120, y: 385, w: 95, h: 65 },
+        { x: 385, y: 290, w: 80, h: 100 },
+        { x: 635, y: 115, w: 80, h: 110 },
+        { x: 635, y: 465, w: 80, h: 110 },
+        { x: 905, y: 65, w: 95, h: 90 },
+        { x: 905, y: 525, w: 95, h: 90 }
+      ],
+      lamps: [
+        { x: 420, y: 100, r: 125 },
+        { x: 420, y: 580, r: 125 },
+        { x: 675, y: 340, r: 140 },
+        { x: 960, y: 130, r: 130 },
+        { x: 960, y: 560, r: 130 }
+      ],
+      drops: [
+        { x: 550, y: 340, r: 26, label: "A" },
+        { x: 1045, y: 95, r: 26, label: "B" },
+        { x: 1045, y: 585, r: 26, label: "C" }
+      ],
+      guards: [
+        {
+          speed: 98,
+          viewDist: 215,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 425, y: 60 },
+            { x: 425, y: 620 }
+          ]
+        },
+        {
+          speed: 96,
+          viewDist: 210,
+          viewAngle: Math.PI / 3.5,
+          waypoints: [
+            { x: 670, y: 55 },
+            { x: 670, y: 625 }
+          ]
+        },
+        {
+          speed: 94,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.3,
+          waypoints: [
+            { x: 935, y: 75 },
+            { x: 935, y: 605 }
+          ]
+        },
+        {
+          speed: 82,
+          viewDist: 195,
+          viewAngle: Math.PI / 3.6,
+          waypoints: [
+            { x: 110, y: 55 },
+            { x: 680, y: 55 }
+          ]
+        }
+      ],
+      cameras: [
+        { x: 480, y: 340, baseAngle: Math.PI, sweep: 0.75, speed: 0.9, viewDist: 175, viewAngle: 0.42 },
+        { x: 980, y: 200, baseAngle: -Math.PI * 0.65, sweep: 0.65, speed: 1.05, viewDist: 185, viewAngle: 0.4 }
+      ]
+    },
+    {
+      name: "Rooftop Warehouse",
+      start: { x: 80, y: 80 },
+      exit: { x: 32, y: 36, w: 80, h: 74 },
+      pebbles: 4,
+      walls: [
+        { x: 0, y: 0, w: W, h: 20 },
+        { x: 0, y: H - 20, w: W, h: 20 },
+        { x: 0, y: 0, w: 20, h: H },
+        { x: W - 20, y: 0, w: 20, h: H },
+
+        { x: 160, y: 120, w: 120, h: 220 },
+        { x: 160, y: 440, w: 220, h: 110 },
+        { x: 390, y: 20, w: 110, h: 210 },
+        { x: 390, y: 310, w: 140, h: 80 },
+        { x: 620, y: 140, w: 120, h: 220 },
+        { x: 560, y: 470, w: 180, h: 110 },
+        { x: 840, y: 20, w: 110, h: 200 },
+        { x: 840, y: 320, w: 120, h: 200 }
+      ],
+      shadows: [
+        { x: 295, y: 140, w: 80, h: 110 },
+        { x: 420, y: 560, w: 120, h: 80 },
+        { x: 515, y: 200, w: 85, h: 100 },
+        { x: 755, y: 120, w: 70, h: 120 },
+        { x: 755, y: 430, w: 70, h: 120 },
+        { x: 975, y: 250, w: 105, h: 120 }
+      ],
+      lamps: [
+        { x: 330, y: 360, r: 130 },
+        { x: 570, y: 90, r: 125 },
+        { x: 785, y: 290, r: 140 },
+        { x: 1020, y: 580, r: 140 }
+      ],
+      drops: [
+        { x: 240, y: 600, r: 26, label: "A" },
+        { x: 560, y: 410, r: 26, label: "B" },
+        { x: 1030, y: 95, r: 26, label: "C" },
+        { x: 1030, y: 590, r: 26, label: "D" }
+      ],
+      guards: [
+        {
+          speed: 102,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 335, y: 65 },
+            { x: 335, y: 400 },
+            { x: 80, y: 400 },
+            { x: 80, y: 610 }
+          ]
+        },
+        {
+          speed: 100,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.3,
+          waypoints: [
+            { x: 555, y: 65 },
+            { x: 555, y: 420 },
+            { x: 790, y: 420 },
+            { x: 790, y: 65 }
+          ]
+        },
+        {
+          speed: 98,
+          viewDist: 225,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 1025, y: 60 },
+            { x: 1025, y: 615 }
+          ]
+        },
+        {
+          speed: 90,
+          viewDist: 210,
+          viewAngle: Math.PI / 3.5,
+          waypoints: [
+            { x: 460, y: 620 },
+            { x: 960, y: 620 }
+          ]
+        }
+      ],
+      cameras: [
+        { x: 390, y: 230, baseAngle: Math.PI * 0.45, sweep: 0.7, speed: 1.0, viewDist: 175, viewAngle: 0.42 },
+        { x: 840, y: 320, baseAngle: Math.PI, sweep: 0.85, speed: 1.15, viewDist: 185, viewAngle: 0.4 }
+      ]
+    }
+  ];
+
+  // Game State
+  let mode = "title"; // title, playing, paused, gameover, win
+  let levelIndex = 0;
+  let level = null;
+  let elapsedTime = 0;
+  let timesSpotted = 0;
+  let screenShake = 0;
+
+  let player = null;
+  let guards = [];
+  let cameras = [];
+  let drops = [];
+  let pebbles = []; // flying / active pebbles
+  let ripples = []; // noise rings
+  let particles = []; // floating rain/dust
+  let rainDrops = [];
+
+  const keys = {};
+  const mouse = { x: W / 2, y: H / 2 };
+
+  // Initialize rain for atmosphere
+  for (let i = 0; i < 90; i++) {
+    rainDrops.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      len: 10 + Math.random() * 14,
+      speed: 260 + Math.random() * 180
+    });
+  }
+
+  function loadLevel(idx) {
+    levelIndex = idx;
+    const def = LEVELS[idx];
+    level = def;
+    elapsedTime = 0;
+    timesSpotted = 0;
+    screenShake = 0;
+
+    player = {
+      x: def.start.x,
+      y: def.start.y,
+      r: 13,
+      angle: 0,
+      pebbles: def.pebbles,
+      hidden: false,
+      sneaking: false,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDx: 0,
+      dashDy: 0,
+      stepTimer: 0
+    };
+
+    drops = def.drops.map(d => ({ ...d, delivered: false, pulse: Math.random() * Math.PI * 2 }));
+    pebbles = [];
+    ripples = [];
+    particles = [];
+
+    guards = def.guards.map(g => {
+      const wp0 = g.waypoints[0];
+      const wp1 = g.waypoints[1] || wp0;
+      return {
+        x: wp0.x,
+        y: wp0.y,
+        r: 14,
+        angle: Math.atan2(wp1.y - wp0.y, wp1.x - wp0.x),
+        speed: g.speed,
+        viewDist: g.viewDist,
+        viewAngle: g.viewAngle,
+        waypoints: g.waypoints.map(p => ({ ...p })),
+        wpIndex: 1 % g.waypoints.length,
+        state: "patrol", // patrol, investigate, alert
+        suspicion: 0,
+        target: null,
+        waitTimer: 0,
+        alertTimer: 0
+      };
+    });
+
+    cameras = (def.cameras || []).map(c => ({
+      ...c,
+      angle: c.baseAngle,
+      phase: Math.random() * Math.PI * 2,
+      suspicion: 0
+    }));
+
+    updateHUD();
+  }
+
+  // Geometry helpers
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function dist(ax, ay, bx, by) {
+    return Math.hypot(bx - ax, by - ay);
+  }
+
+  function normalizeAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function moveTowardsAngle(current, target, maxStep) {
+    const diff = normalizeAngle(target - current);
+    if (Math.abs(diff) <= maxStep) return target;
+    return current + Math.sign(diff) * maxStep;
+  }
+
+  function rectContains(rect, x, y) {
+    return x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  }
+
+  function resolveCircleWall(entity, wall) {
+    const closestX = clamp(entity.x, wall.x, wall.x + wall.w);
+    const closestY = clamp(entity.y, wall.y, wall.y + wall.h);
+    const dx = entity.x - closestX;
+    const dy = entity.y - closestY;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < entity.r * entity.r) {
+      const d = Math.sqrt(d2);
+      if (d > 0.0001) {
+        const push = entity.r - d;
+        entity.x += (dx / d) * push;
+        entity.y += (dy / d) * push;
+      } else {
+        entity.x += entity.r;
+      }
+    }
+  }
+
+  // Ray vs AABB slab intersection, returns t in [0, maxDist]
+  function rayRectDist(ox, oy, dx, dy, maxDist, rect) {
+    let tmin = 0;
+    let tmax = maxDist;
+
+    if (Math.abs(dx) < 1e-8) {
+      if (ox < rect.x || ox > rect.x + rect.w) return maxDist;
+    } else {
+      const inv = 1 / dx;
+      let t1 = (rect.x - ox) * inv;
+      let t2 = (rect.x + rect.w - ox) * inv;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return maxDist;
+    }
+
+    if (Math.abs(dy) < 1e-8) {
+      if (oy < rect.y || oy > rect.y + rect.h) return maxDist;
+    } else {
+      const inv = 1 / dy;
+      let t1 = (rect.y - oy) * inv;
+      let t2 = (rect.y + rect.h - oy) * inv;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1);
+      tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return maxDist;
+    }
+
+    return tmin >= 0 ? Math.min(tmin, maxDist) : maxDist;
+  }
+
+  function castRay(ox, oy, angle, maxDist) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let best = maxDist;
+    for (let i = 0; i < level.walls.length; i++) {
+      const d = rayRectDist(ox, oy, dx, dy, best, level.walls[i]);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  function hasLineOfSight(ax, ay, bx, by) {
+    const d = dist(ax, ay, bx, by);
+    if (d < 1) return true;
+    const angle = Math.atan2(by - ay, bx - ax);
+    return castRay(ax, ay, angle, d) >= d - 2;
+  }
+
+  function emitNoise(x, y, maxR, color = "rgba(56, 189, 248, 0.65)", lure = false) {
+    ripples.push({ x, y, r: 8, maxR, alpha: 0.9, color });
+    if (lure) {
+      for (const g of guards) {
+        if (dist(g.x, g.y, x, y) <= maxR + 65 && g.state !== "alert") {
+          g.state = "investigate";
+          g.target = { x, y };
+          g.waitTimer = 1.6;
+          g.suspicion = Math.max(g.suspicion, 0.45);
+          sfx.suspicious();
+        }
+      }
+    }
+  }
+
+  function spawnBurst(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 120;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+        r: 2 + Math.random() * 2.5,
+        color
+      });
+    }
+  }
+
+  function throwPebble() {
+    if (mode !== "playing" || player.pebbles <= 0) return;
+    player.pebbles--;
+    const dx = mouse.x - player.x;
+    const dy = mouse.y - player.y;
+    const d = Math.hypot(dx, dy);
+    const maxThrow = 250;
+    const targetDist = Math.min(d || 150, maxThrow);
+    const angle = d > 4 ? Math.atan2(dy, dx) : player.angle;
+    const tx = clamp(player.x + Math.cos(angle) * targetDist, 32, W - 32);
+    const ty = clamp(player.y + Math.sin(angle) * targetDist, 32, H - 32);
+
+    pebbles.push({
+      sx: player.x,
+      sy: player.y,
+      tx,
+      ty,
+      t: 0,
+      dur: 0.38
+    });
+    updateHUD();
+  }
+
+  function triggerDash() {
+    if (mode !== "playing" || player.dashCooldown > 0) return;
+    let dx = 0, dy = 0;
+    if (keys["KeyW"] || keys["ArrowUp"]) dy -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) dy += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) dx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) dx += 1;
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(player.angle);
+      dy = Math.sin(player.angle);
+    } else {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+    }
+    player.dashDx = dx;
+    player.dashDy = dy;
+    player.dashTimer = 0.16;
+    player.dashCooldown = 1.35;
+    emitNoise(player.x, player.y, 130, "rgba(251, 191, 36, 0.55)", true);
+    sfx.dash();
+  }
+
+  function formatTime(sec) {
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    return `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function updateHUD() {
+    if (!level) return;
+    const delivered = drops.filter(d => d.delivered).length;
+    hudLevel.textContent = `${levelIndex + 1} / ${LEVELS.length}`;
+    hudParcels.textContent = `${delivered} / ${drops.length}`;
+    hudPebbles.textContent = `${player.pebbles}`;
+    hudTime.textContent = formatTime(elapsedTime);
+
+    if (delivered < drops.length) {
+      objectiveHint.textContent = `Deliver ${drops.length - delivered} more parcel(s) to the glowing doors`;
+    } else {
+      objectiveHint.textContent = "All parcels dropped! Return to the green Extract Van";
+    }
+
+    let maxSusp = 0;
+    let anyAlert = false;
+    for (const g of guards) {
+      if (g.state === "alert") anyAlert = true;
+      if (g.suspicion > maxSusp) maxSusp = g.suspicion;
+    }
+    for (const c of cameras) {
+      if (c.suspicion > maxSusp) maxSusp = c.suspicion;
+    }
+
+    alertMeterFill.style.width = `${Math.round(clamp(maxSusp, 0, 1) * 100)}%`;
+    statusBadge.classList.remove("hidden-state", "suspicious-state", "alert-state");
+    if (anyAlert) {
+      statusBadge.classList.add("alert-state");
+      statusText.textContent = "ALERTED!";
+    } else if (maxSusp > 0.15) {
+      statusBadge.classList.add("suspicious-state");
+      statusText.textContent = "SUSPICIOUS";
+    } else if (player.hidden) {
+      statusBadge.classList.add("hidden-state");
+      statusText.textContent = "HIDDEN";
+    } else {
+      statusText.textContent = "UNSEEN";
+    }
+  }
+
+  function setGameOver(reason) {
+    mode = "gameover";
+    sfx.caught();
+    screenShake = 14;
+    goReason.textContent = reason;
+    goLevel.textContent = `${levelIndex + 1}`;
+    const delivered = drops.filter(d => d.delivered).length;
+    goParcels.textContent = `${delivered} / ${drops.length}`;
+    overlayGameOver.classList.remove("hidden");
+  }
+
+  function setWin() {
+    mode = "win";
+    sfx.win();
+    winTime.textContent = formatTime(elapsedTime);
+    winRank.textContent = timesSpotted === 0 ? "GHOST" : timesSpotted === 1 ? "SHADOW" : "SWIFT";
+    if (levelIndex < LEVELS.length - 1) {
+      winBadge.textContent = "BLOCK CLEARED";
+      winTitle.textContent = level.name.toUpperCase();
+      winSubtitle.textContent = "Clean drop. Ready for the next neighborhood.";
+      btnNext.classList.remove("hidden");
+      btnPlayAgain.classList.add("hidden");
+    } else {
+      winBadge.textContent = "SHIFT COMPLETE";
+      winTitle.textContent = "CITY DELIVERED!";
+      winSubtitle.textContent = "Every parcel reached its door before sunrise.";
+      btnNext.classList.add("hidden");
+      btnPlayAgain.classList.remove("hidden");
+    }
+    overlayWin.classList.remove("hidden");
+  }
+
+  function update(dt) {
+    // Rain always animates lightly
+    for (const r of rainDrops) {
+      r.x -= r.speed * 0.18 * dt;
+      r.y += r.speed * dt;
+      if (r.y > H + 20) {
+        r.y = -20;
+        r.x = Math.random() * (W + 120);
+      }
+      if (r.x < -40) r.x = W + 20;
+    }
+
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 32);
+
+    if (mode !== "playing") return;
+
+    elapsedTime += dt;
+
+    // Player movement
+    let mx = 0, my = 0;
+    if (keys["KeyW"] || keys["ArrowUp"]) my -= 1;
+    if (keys["KeyS"] || keys["ArrowDown"]) my += 1;
+    if (keys["KeyA"] || keys["ArrowLeft"]) mx -= 1;
+    if (keys["KeyD"] || keys["ArrowRight"]) mx += 1;
+
+    player.sneaking = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
+    if (player.dashCooldown > 0) player.dashCooldown -= dt;
+
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      player.x += player.dashDx * 420 * dt;
+      player.y += player.dashDy * 420 * dt;
+    } else if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      mx /= len;
+      my /= len;
+      const spd = player.sneaking ? 98 : 178;
+      player.x += mx * spd * dt;
+      player.y += my * spd * dt;
+      player.angle = Math.atan2(my, mx);
+
+      if (!player.sneaking) {
+        player.stepTimer -= dt;
+        if (player.stepTimer <= 0) {
+          player.stepTimer = 0.34;
+          emitNoise(player.x, player.y, 70, "rgba(148, 163, 184, 0.35)", false);
+        }
+      }
+    }
+
+    // Wall collisions for player
+    for (const w of level.walls) {
+      resolveCircleWall(player, w);
+    }
+
+    // Shadow cover check
+    player.hidden = level.shadows.some(s => rectContains(s, player.x, player.y));
+
+    // Drop zones check
+    for (const d of drops) {
+      d.pulse += dt * 3.2;
+      if (!d.delivered && dist(player.x, player.y, d.x, d.y) <= d.r + player.r) {
+        d.delivered = true;
+        sfx.drop();
+        spawnBurst(d.x, d.y, "#fbbf24", 18);
+        updateHUD();
+      }
+    }
+
+    // Extraction check
+    const allDelivered = drops.every(d => d.delivered);
+    if (allDelivered && rectContains(level.exit, player.x, player.y)) {
+      setWin();
+      return;
+    }
+
+    // Pebbles
+    for (let i = pebbles.length - 1; i >= 0; i--) {
+      const p = pebbles[i];
+      p.t += dt / p.dur;
+      if (p.t >= 1) {
+        sfx.pebble();
+        emitNoise(p.tx, p.ty, 185, "rgba(56, 189, 248, 0.85)", true);
+        spawnBurst(p.tx, p.ty, "#38bdf8", 8);
+        pebbles.splice(i, 1);
+      }
+    }
+
+    // Noise ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.r += (r.maxR - r.r) * 5.2 * dt + 35 * dt;
+      r.alpha = Math.max(0, 1 - r.r / r.maxR);
+      if (r.r >= r.maxR) ripples.splice(i, 1);
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Guards AI & Detection
+    for (const g of guards) {
+      const dToPlayer = dist(g.x, g.y, player.x, player.y);
+      const effectiveViewDist = player.hidden ? Math.min(68, g.viewDist * 0.35) : g.viewDist;
+      const angleToPlayer = Math.atan2(player.y - g.y, player.x - g.x);
+      const angleDiff = Math.abs(normalizeAngle(angleToPlayer - g.angle));
+
+      const inCone = dToPlayer <= effectiveViewDist && angleDiff <= g.viewAngle / 2;
+      const seesPlayer = inCone && hasLineOfSight(g.x, g.y, player.x, player.y);
+
+      if (seesPlayer) {
+        const rate = dToPlayer < 95 ? 2.4 : 1.25;
+        g.suspicion = clamp(g.suspicion + rate * dt, 0, 1);
+        g.target = { x: player.x, y: player.y };
+        if (g.suspicion >= 0.98) {
+          if (g.state !== "alert") {
+            g.state = "alert";
+            timesSpotted++;
+            sfx.alert();
+            screenShake = 8;
+          }
+          g.alertTimer = 3.0;
+        } else if (g.state === "patrol" && g.suspicion > 0.28) {
+          g.state = "investigate";
+          sfx.suspicious();
+        }
+      } else {
+        g.suspicion = clamp(g.suspicion - 0.38 * dt, 0, 1);
+        if (g.state === "alert") {
+          g.alertTimer -= dt;
+          if (g.alertTimer <= 0) {
+            g.state = "investigate";
+            g.waitTimer = 1.4;
+          }
+        }
+      }
+
+      // Movement by state
+      if (g.state === "alert" && g.target) {
+        const ta = Math.atan2(g.target.y - g.y, g.target.x - g.x);
+        g.angle = moveTowardsAngle(g.angle, ta, 5.5 * dt);
+        const chaseSpd = g.speed * 1.45;
+        g.x += Math.cos(ta) * chaseSpd * dt;
+        g.y += Math.sin(ta) * chaseSpd * dt;
+      } else if (g.state === "investigate" && g.target) {
+        const dT = dist(g.x, g.y, g.target.x, g.target.y);
+        if (dT > 16) {
+          const ta = Math.atan2(g.target.y - g.y, g.target.x - g.x);
+          g.angle = moveTowardsAngle(g.angle, ta, 3.8 * dt);
+          g.x += Math.cos(ta) * g.speed * 1.05 * dt;
+          g.y += Math.sin(ta) * g.speed * 1.05 * dt;
+        } else {
+          g.waitTimer -= dt;
+          g.angle += Math.sin(elapsedTime * 2.5) * 1.3 * dt;
+          if (g.waitTimer <= 0) {
+            g.state = "patrol";
+            g.target = null;
+          }
+        }
+      } else {
+        const wp = g.waypoints[g.wpIndex];
+        const dWp = dist(g.x, g.y, wp.x, wp.y);
+        if (dWp < 10) {
+          g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+        } else {
+          const ta = Math.atan2(wp.y - g.y, wp.x - g.x);
+          g.angle = moveTowardsAngle(g.angle, ta, 3.2 * dt);
+          g.x += Math.cos(ta) * g.speed * dt;
+          g.y += Math.sin(ta) * g.speed * dt;
+        }
+      }
+
+      for (const w of level.walls) {
+        resolveCircleWall(g, w);
+      }
+
+      // Catch check
+      if (dToPlayer <= g.r + player.r - 1 && !player.hidden) {
+        setGameOver("A patrol guard caught you in the open.");
+        return;
+      }
+      if (g.state === "alert" && dToPlayer <= g.r + player.r + 3) {
+        setGameOver("A guard chased you down after spotting you.");
+        return;
+      }
+    }
+
+    // Security Cameras
+    for (const c of cameras) {
+      c.phase += dt * c.speed;
+      c.angle = c.baseAngle + Math.sin(c.phase) * c.sweep;
+      const dToPlayer = dist(c.x, c.y, player.x, player.y);
+      const aToPlayer = Math.atan2(player.y - c.y, player.x - c.x);
+      const diff = Math.abs(normalizeAngle(aToPlayer - c.angle));
+      const sees = !player.hidden && dToPlayer <= c.viewDist && diff <= c.viewAngle / 2 && hasLineOfSight(c.x, c.y, player.x, player.y);
+
+      if (sees) {
+        c.suspicion = clamp(c.suspicion + 1.65 * dt, 0, 1);
+        if (c.suspicion >= 0.98) {
+          sfx.alert();
+          emitNoise(player.x, player.y, 260, "rgba(248, 113, 113, 0.85)", true);
+          for (const g of guards) {
+            if (dist(g.x, g.y, player.x, player.y) < 340) {
+              g.state = "alert";
+              g.target = { x: player.x, y: player.y };
+              g.alertTimer = 3.2;
+              g.suspicion = 1;
+            }
+          }
+          c.suspicion = 0.5;
+        }
+      } else {
+        c.suspicion = clamp(c.suspicion - 0.5 * dt, 0, 1);
+      }
+    }
+
+    updateHUD();
+  }
+
+  function drawVisionCone(ox, oy, angle, viewAngle, viewDist, colorInner, colorOuter) {
+    const rays = 36;
+    const start = angle - viewAngle / 2;
+    const step = viewAngle / rays;
+
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    for (let i = 0; i <= rays; i++) {
+      const a = start + i * step;
+      const d = castRay(ox, oy, a, viewDist);
+      ctx.lineTo(ox + Math.cos(a) * d, oy + Math.sin(a) * d);
+    }
+    ctx.closePath();
+
+    const grad = ctx.createRadialGradient(ox, oy, 8, ox, oy, viewDist);
+    grad.addColorStop(0, colorInner);
+    grad.addColorStop(1, colorOuter);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  function render() {
+    ctx.save();
+    if (screenShake > 0.2) {
+      ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
+
+    // Asphalt ground
+    ctx.fillStyle = "#0e1525";
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle city tile grid
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    if (!level) {
+      ctx.restore();
+      return;
+    }
+
+    // Streetlight pools
+    for (const l of level.lamps) {
+      const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
+      g.addColorStop(0, "rgba(251, 191, 36, 0.16)");
+      g.addColorStop(0.6, "rgba(251, 191, 36, 0.05)");
+      g.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shadow cover zones
+    for (const s of level.shadows) {
+      ctx.fillStyle = "rgba(2, 6, 17, 0.72)";
+      ctx.fillRect(s.x, s.y, s.w, s.h);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+      ctx.setLineDash([]);
+    }
+
+    // Extract Van zone
+    const allDelivered = drops.every(d => d.delivered);
+    const ex = level.exit;
+    ctx.fillStyle = allDelivered ? "rgba(52, 211, 153, 0.24)" : "rgba(52, 211, 153, 0.08)";
+    ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+    ctx.strokeStyle = allDelivered ? "#34d399" : "rgba(52, 211, 153, 0.45)";
+    ctx.lineWidth = allDelivered ? 2.5 : 1.5;
+    ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
+    ctx.fillStyle = allDelivered ? "#6ee7b7" : "rgba(110, 231, 183, 0.5)";
+    ctx.font = "bold 11px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("VAN", ex.x + ex.w / 2, ex.y + ex.h / 2 + 4);
+
+    // Drop Zones
+    for (const d of drops) {
+      if (d.delivered) {
+        ctx.fillStyle = "rgba(52, 211, 153, 0.16)";
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#34d399";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#34d399";
+        ctx.font = "bold 14px 'Segoe UI', sans-serif";
+        ctx.fillText("✓", d.x, d.y + 5);
+      } else {
+        const pulseR = d.r + Math.sin(d.pulse) * 4;
+        const glow = ctx.createRadialGradient(d.x, d.y, 4, d.x, d.y, pulseR + 18);
+        glow.addColorStop(0, "rgba(251, 191, 36, 0.4)");
+        glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, pulseR + 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, pulseR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Parcel box icon
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect(d.x - 9, d.y - 9, 18, 18);
+        ctx.strokeStyle = "#0b1120";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(d.x - 9, d.y);
+        ctx.lineTo(d.x + 9, d.y);
+        ctx.moveTo(d.x, d.y - 9);
+        ctx.lineTo(d.x, d.y + 9);
+        ctx.stroke();
+      }
+    }
+
+    // Noise Ripples
+    for (const r of ripples) {
+      ctx.save();
+      ctx.globalAlpha = r.alpha;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Security Camera Vision Cones
+    for (const c of cameras) {
+      const alert = c.suspicion > 0.25;
+      drawVisionCone(
+        c.x, c.y, c.angle, c.viewAngle, c.viewDist,
+        alert ? "rgba(248, 113, 113, 0.42)" : "rgba(56, 189, 248, 0.26)",
+        "rgba(0, 0, 0, 0)"
+      );
+    }
+
+    // Guard Vision Cones
+    for (const g of guards) {
+      let cIn = "rgba(251, 191, 36, 0.28)";
+      if (g.state === "alert") cIn = "rgba(248, 113, 113, 0.48)";
+      else if (g.state === "investigate" || g.suspicion > 0.2) cIn = "rgba(251, 146, 60, 0.38)";
+      drawVisionCone(g.x, g.y, g.angle, g.viewAngle, g.viewDist, cIn, "rgba(0, 0, 0, 0)");
+    }
+
+    // Walls / Buildings
+    for (const w of level.walls) {
+      ctx.fillStyle = "#18233a";
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.fillStyle = "#202e4a";
+      ctx.fillRect(w.x + 3, w.y + 3, Math.max(0, w.w - 6), Math.max(0, w.h - 10));
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Cameras body
+    for (const c of cameras) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.angle);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(-5, -5, 13, 10);
+      ctx.fillStyle = c.suspicion > 0.25 ? "#f87171" : "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(8, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Pebbles in flight
+    for (const p of pebbles) {
+      const x = p.sx + (p.tx - p.sx) * p.t;
+      const y = p.sy + (p.ty - p.sy) * p.t - Math.sin(p.t * Math.PI) * 28;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Guards
+    for (const g of guards) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.angle);
+
+      // Shoulders
+      ctx.fillStyle = g.state === "alert" ? "#ef4444" : "#b91c1c";
+      ctx.beginPath();
+      ctx.arc(0, 0, g.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Visor / Flashlight direction
+      ctx.fillStyle = "#fef3c7";
+      ctx.beginPath();
+      ctx.arc(g.r - 4, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Floating status icon
+      if (g.state === "alert") {
+        ctx.fillStyle = "#f87171";
+        ctx.font = "900 18px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", g.x, g.y - 20);
+      } else if (g.state === "investigate" || g.suspicion > 0.25) {
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "900 16px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("?", g.x, g.y - 20);
+      }
+    }
+
+    // Player (Courier)
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.angle);
+    if (player.hidden) ctx.globalAlpha = 0.52;
+
+    // Backpack parcel
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(-13, -7, 10, 14);
+
+    // Body
+    ctx.fillStyle = player.hidden ? "#38bdf8" : "#0ea5e9";
+    ctx.beginPath();
+    ctx.arc(0, 0, player.r - 1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head / Cap
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(3, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Particles
+    for (const p of particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Ambient night rain
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const r of rainDrops) {
+      ctx.moveTo(r.x, r.y);
+      ctx.lineTo(r.x - r.len * 0.18, r.y + r.len);
+    }
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Main loop
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Input listeners
+  window.addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (e.code === "Space" && mode === "playing") {
+      triggerDash();
+    }
+    if ((e.code === "KeyE" || e.code === "KeyF") && mode === "playing") {
+      throwPebble();
+    }
+    if (e.code === "KeyP" && (mode === "playing" || mode === "paused")) {
+      togglePause();
+    }
+  });
+
+  window.addEventListener("keyup", e => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener("mousemove", e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = (e.clientX - rect.left) * (W / rect.width);
+    mouse.y = (e.clientY - rect.top) * (H / rect.height);
+  });
+
+  function togglePause() {
+    if (mode === "playing") {
+      mode = "paused";
+      overlayPause.classList.remove("hidden");
+    } else if (mode === "paused") {
+      mode = "playing";
+      overlayPause.classList.add("hidden");
+    }
+  }
+
+  function startGame() {
+    ensureAudio();
+    overlayTitle.classList.add("hidden");
+    overlayPause.classList.add("hidden");
+    overlayGameOver.classList.add("hidden");
+    overlayWin.classList.add("hidden");
+    hudEl.classList.remove("hidden");
+    controlsBarEl.classList.remove("hidden");
+    loadLevel(0);
+    mode = "playing";
+  }
+
+  btnStart.addEventListener("click", startGame);
+  btnResume.addEventListener("click", togglePause);
+  btnPause.addEventListener("click", togglePause);
+
+  btnRestart.addEventListener("click", () => {
+    ensureAudio();
+    overlayPause.classList.add("hidden");
+    overlayGameOver.classList.add("hidden");
+    loadLevel(levelIndex);
+    mode = "playing";
+  });
+
+  btnPauseRestart.addEventListener("click", () => {
+    overlayPause.classList.add("hidden");
+    loadLevel(levelIndex);
+    mode = "playing";
+  });
+
+  btnRetry.addEventListener("click", () => {
+    overlayGameOver.classList.add("hidden");
+    loadLevel(levelIndex);
+    mode = "playing";
+  });
+
+  btnNext.addEventListener("click", () => {
+    overlayWin.classList.add("hidden");
+    loadLevel(levelIndex + 1);
+    mode = "playing";
+  });
+
+  btnPlayAgain.addEventListener("click", () => {
+    overlayWin.classList.add("hidden");
+    loadLevel(0);
+    mode = "playing";
+  });
+
+  btnSound.addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    btnSound.textContent = soundEnabled ? "🔊" : "🔇";
+  });
+
+  // Boot with level 0 rendered behind title overlay
+  loadLevel(0);
+  requestAnimationFrame(loop);
+})();
