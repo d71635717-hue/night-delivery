@@ -126,6 +126,17 @@
         { x: 780, y: 140, w: 170, h: 160 },
         { x: 790, y: 430, w: 190, h: 120 }
       ],
+      obstacles: [
+        // Wooden crates / boxes
+        { type: "box", x: 342, y: 300, w: 28, h: 28 },
+        { type: "box", x: 342, y: 332, w: 26, h: 26 },
+        { type: "box", x: 660, y: 245, w: 30, h: 30 },
+        { type: "box", x: 750, y: 470, w: 28, h: 28 },
+        // Parked vehicles
+        { type: "car", x: 205, y: 318, w: 72, h: 36, color: "#3b82f6" },
+        { type: "car", x: 520, y: 515, w: 78, h: 38, color: "#64748b" },
+        { type: "car", x: 840, y: 48, w: 76, h: 36, color: "#e11d48" }
+      ],
       shadows: [
         { x: 120, y: 295, w: 120, h: 80 },
         { x: 380, y: 450, w: 95, h: 110 },
@@ -540,12 +551,17 @@
     return tmin >= 0 ? Math.min(tmin, maxDist) : maxDist;
   }
 
+  function getColliders() {
+    return level.obstacles ? level.walls.concat(level.obstacles) : level.walls;
+  }
+
   function castRay(ox, oy, angle, maxDist) {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     let best = maxDist;
-    for (let i = 0; i < level.walls.length; i++) {
-      const d = rayRectDist(ox, oy, dx, dy, best, level.walls[i]);
+    const cols = getColliders();
+    for (let i = 0; i < cols.length; i++) {
+      const d = rayRectDist(ox, oy, dx, dy, best, cols[i]);
       if (d < best) best = d;
     }
     return best;
@@ -765,8 +781,8 @@
       }
     }
 
-    // Wall collisions for player
-    for (const w of level.walls) {
+    // Wall & obstacle collisions for player
+    for (const w of getColliders()) {
       resolveCircleWall(player, w);
     }
 
@@ -911,7 +927,7 @@
         }
       }
 
-      for (const w of level.walls) {
+      for (const w of getColliders()) {
         resolveCircleWall(g, w);
       }
 
@@ -1377,6 +1393,55 @@
         drawBrickWall(w);
       } else {
         drawHouse(w, i - 4);
+      }
+    }
+
+    // Static Obstacles: Boxes & Parked Vehicles
+    if (level.obstacles) {
+      for (const o of level.obstacles) {
+        // Drop shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+        ctx.fillRect(o.x + 4, o.y + 5, o.w, o.h);
+
+        if (o.type === "box") {
+          ctx.fillStyle = "#92400e";
+          ctx.fillRect(o.x, o.y, o.w, o.h);
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(o.x + 1, o.y + 1, o.w - 2, o.h - 2);
+          ctx.strokeStyle = "#451a03";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(o.x + 3, o.y + 3);
+          ctx.lineTo(o.x + o.w - 3, o.y + o.h - 3);
+          ctx.moveTo(o.x + o.w - 3, o.y + 3);
+          ctx.lineTo(o.x + 3, o.y + o.h - 3);
+          ctx.stroke();
+        } else if (o.type === "car") {
+          // Body
+          ctx.fillStyle = o.color || "#3b82f6";
+          ctx.fillRect(o.x, o.y, o.w, o.h);
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(o.x, o.y, o.w, o.h);
+
+          // Windshields
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(o.x + 14, o.y + 4, 12, o.h - 8);
+          ctx.fillRect(o.x + o.w - 24, o.y + 4, 10, o.h - 8);
+
+          // Roof
+          ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+          ctx.fillRect(o.x + 26, o.y + 5, o.w - 50, o.h - 10);
+
+          // Headlights & Taillights
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(o.x + o.w - 3, o.y + 4, 3, 7);
+          ctx.fillRect(o.x + o.w - 3, o.y + o.h - 11, 3, 7);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(o.x, o.y + 4, 3, 7);
+          ctx.fillRect(o.x, o.y + o.h - 11, 3, 7);
+        }
       }
     }
 
