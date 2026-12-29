@@ -398,7 +398,7 @@
       name: "Maple Ridge",
       start: { x: 82, y: 605 },
       exit: { x: 36, y: 562, w: 72, h: 84 },
-      pickup: { x: 158, y: 545 },
+      pickup: { x: 120, y: 525 },
       pebbles: 5,
       walls: [
         // Outer brick walls
@@ -455,7 +455,7 @@
         { x: 675, y: 575, r: 125 }
       ],
       drops: [
-        { x: 545, y: 208, r: 26, label: "A" },
+        { x: 642, y: 208, r: 26, label: "A" },
         { x: 1025, y: 580, r: 28, label: "B" }
       ],
       guards: [
