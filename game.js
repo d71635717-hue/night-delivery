@@ -194,11 +194,26 @@
           y: 348,
           baseAngle: Math.PI,
           sweep: 0.45,
+          detectRadiusBase: 74,
+          detectAmp: 20,
           speed: 0,
           viewDist: 230,
           viewAngle: Math.PI / 3.4,
           waypoints: [
             { x: 685, y: 348 }
+          ]
+        },
+        {
+          speed: 86,
+          viewDist: 190,
+          viewAngle: Math.PI / 3.5,
+          detectRadiusBase: 56,
+          detectAmp: 14,
+          waypoints: [
+            { x: 110, y: 95 },
+            { x: 350, y: 95 },
+            { x: 350, y: 295 },
+            { x: 110, y: 295 }
           ]
         }
       ],
@@ -476,9 +491,37 @@
           speed: 90,
           viewDist: 200,
           viewAngle: Math.PI / 3.5,
+          detectRadiusBase: 58,
+          detectAmp: 14,
           waypoints: [
             { x: 145, y: 57 },
             { x: 980, y: 57 }
+          ]
+        },
+        {
+          speed: 108,
+          viewDist: 195,
+          viewAngle: Math.PI / 3.6,
+          detectRadiusBase: 54,
+          detectAmp: 16,
+          waypoints: [
+            { x: 315, y: 348 },
+            { x: 640, y: 348 },
+            { x: 640, y: 120 },
+            { x: 315, y: 120 }
+          ]
+        },
+        {
+          speed: 84,
+          viewDist: 225,
+          viewAngle: Math.PI / 3.2,
+          detectRadiusBase: 76,
+          detectAmp: 22,
+          waypoints: [
+            { x: 740, y: 590 },
+            { x: 1030, y: 590 },
+            { x: 1030, y: 360 },
+            { x: 740, y: 360 }
           ]
         }
       ],
@@ -573,6 +616,8 @@
         stationary: !!g.stationary,
         baseAngle: g.baseAngle || 0,
         sweep: g.sweep || 0,
+        detectRadiusBase: g.detectRadiusBase || 66,
+        detectAmp: g.detectAmp || 18,
         waypoints: g.waypoints.map(p => ({ ...p })),
         wpIndex: 1 % g.waypoints.length,
         state: "patrol", // patrol, investigate, alert
@@ -1061,8 +1106,8 @@
 
       // Catch / Changing Detection Area check
       const detectRadius = g.state === "alert"
-        ? 86
-        : 66 + Math.sin(elapsedTime * 1.8 + guards.indexOf(g) * 1.4) * 18;
+        ? Math.max(86, g.detectRadiusBase + g.detectAmp)
+        : g.detectRadiusBase + Math.sin(elapsedTime * 1.8 + guards.indexOf(g) * 1.4) * g.detectAmp;
       g.currentDetectRadius = detectRadius;
       if (dToPlayer <= detectRadius && !player.hidden) {
         g.state = "alert";
