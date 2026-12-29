@@ -137,6 +137,10 @@
         { type: "car", x: 520, y: 515, w: 78, h: 38, color: "#64748b" },
         { type: "car", x: 840, y: 48, w: 76, h: 36, color: "#e11d48" }
       ],
+      movingCars: [
+        { x: 180, y: 38, w: 68, h: 34, vx: 135, vy: 0, minX: 40, maxX: 1020, color: "#f59e0b" },
+        { x: 920, y: 604, w: 68, h: 34, vx: -120, vy: 0, minX: 40, maxX: 1020, color: "#0ea5e9" }
+      ],
       shadows: [
         { x: 120, y: 295, w: 120, h: 80 },
         { x: 380, y: 450, w: 95, h: 110 },
@@ -475,6 +479,8 @@
       phase: Math.random() * Math.PI * 2,
       suspicion: 0
     }));
+
+    level.liveCars = (def.movingCars || []).map(c => ({ ...c }));
 
     updateHUD();
   }
@@ -934,8 +940,11 @@
         resolveCircleWall(g, w);
       }
 
-      // Catch / Detection Area check
-      const detectRadius = g.detectRadius || 68;
+      // Catch / Changing Detection Area check
+      const detectRadius = g.state === "alert"
+        ? 86
+        : 66 + Math.sin(elapsedTime * 1.8 + guards.indexOf(g) * 1.4) * 18;
+      g.currentDetectRadius = detectRadius;
       if (dToPlayer <= detectRadius && !player.hidden) {
         g.state = "alert";
         g.suspicion = 1;
@@ -945,6 +954,24 @@
       if (g.state === "alert" && dToPlayer <= g.r + player.r + 3) {
         setGameOver("A guard chased you down after spotting you.");
         return;
+      }
+    }
+
+    // Moving Vehicles Hazard
+    if (level.liveCars) {
+      for (const car of level.liveCars) {
+        car.x += car.vx * dt;
+        car.y += car.vy * dt;
+        if (car.vx > 0 && car.x > car.maxX) car.x = car.minX - car.w;
+        if (car.vx < 0 && car.x + car.w < car.minX) car.x = car.maxX + car.w;
+
+        // Player collision with moving vehicle
+        const cx = clamp(player.x, car.x, car.x + car.w);
+        const cy = clamp(player.y, car.y, car.y + car.h);
+        if (dist(player.x, player.y, cx, cy) < player.r - 1) {
+          setGameOver("You were hit by a passing vehicle!");
+          return;
+        }
       }
     }
 
@@ -1359,26 +1386,25 @@
       );
     }
 
-    // Guard Detection Areas (visible ring to avoid) & Vision Cones
+    // Guard Detection Areas (visible changing ring to avoid) & Vision Cones
     for (const g of guards) {
-      const detectRadius = g.detectRadius || 68;
-      const pulse = Math.sin(elapsedTime * 4) * 3;
+      const detectRadius = g.currentDetectRadius || 68;
 
       ctx.save();
       ctx.fillStyle = g.state === "alert"
         ? "rgba(248, 113, 113, 0.24)"
-        : "rgba(239, 68, 68, 0.13)";
+        : "rgba(239, 68, 68, 0.14)";
       ctx.beginPath();
       ctx.arc(g.x, g.y, detectRadius, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = g.state === "alert"
         ? "rgba(248, 113, 113, 0.9)"
-        : "rgba(248, 113, 113, 0.62)";
+        : "rgba(248, 113, 113, 0.68)";
       ctx.lineWidth = 2;
       ctx.setLineDash([7, 6]);
       ctx.beginPath();
-      ctx.arc(g.x, g.y, detectRadius + pulse * 0.4, 0, Math.PI * 2);
+      ctx.arc(g.x, g.y, detectRadius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -1461,6 +1487,52 @@
       ctx.arc(l.x, l.y, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
+    }
+
+    // Moving Vehicles on Roads (with glowing headlight beams)
+    if (level.liveCars) {
+      for (const car of level.liveCars) {
+        const dir = car.vx >= 0 ? 1 : -1;
+        const beamX = dir > 0 ? car.x + car.w : car.x;
+        const beamY = car.y + car.h / 2;
+
+        // Headlight cone
+        const hg = ctx.createLinearGradient(beamX, beamY, beamX + dir * 115, beamY);
+        hg.addColorStop(0, "rgba(254, 240, 138, 0.36)");
+        hg.addColorStop(1, "rgba(254, 240, 138, 0)");
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.moveTo(beamX, car.y + 4);
+        ctx.lineTo(beamX + dir * 115, car.y - 16);
+        ctx.lineTo(beamX + dir * 115, car.y + car.h + 16);
+        ctx.lineTo(beamX, car.y + car.h - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Car shadow & body
+        ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+        ctx.fillRect(car.x + 4, car.y + 5, car.w, car.h);
+        ctx.fillStyle = car.color || "#f59e0b";
+        ctx.fillRect(car.x, car.y, car.w, car.h);
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.7)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(car.x, car.y, car.w, car.h);
+
+        // Windshields & roof
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(car.x + 12, car.y + 4, 11, car.h - 8);
+        ctx.fillRect(car.x + car.w - 23, car.y + 4, 11, car.h - 8);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+        ctx.fillRect(car.x + 23, car.y + 5, car.w - 46, car.h - 10);
+
+        // Headlights & taillights
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(dir > 0 ? car.x + car.w - 3 : car.x, car.y + 4, 3, 7);
+        ctx.fillRect(dir > 0 ? car.x + car.w - 3 : car.x, car.y + car.h - 11, 3, 7);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(dir > 0 ? car.x : car.x + car.w - 3, car.y + 4, 3, 7);
+        ctx.fillRect(dir > 0 ? car.x : car.x + car.w - 3, car.y + car.h - 11, 3, 7);
+      }
     }
 
     // Cameras body
