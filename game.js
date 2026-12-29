@@ -539,6 +539,7 @@
   let levelIndex = 0;
   let level = null;
   let elapsedTime = 0;
+  let timeLeft = 90;
   let timesSpotted = 0;
   let score = 0;
   let screenShake = 0;
@@ -570,6 +571,7 @@
     const def = LEVELS[idx];
     level = def;
     elapsedTime = 0;
+    timeLeft = def.timeLimit || (90 + idx * 10);
     timesSpotted = 0;
     screenShake = 0;
 
@@ -839,7 +841,8 @@
     if (hudScore) {
       hudScore.textContent = `${score}`;
     }
-    hudTime.textContent = formatTime(elapsedTime);
+    hudTime.textContent = formatTime(Math.max(0, Math.ceil(timeLeft)));
+    hudTime.style.color = timeLeft <= 15 ? "#f87171" : "";
 
     if (!player.hasPackage) {
       objectiveHint.textContent = "Collect the glowing package before starting deliveries";
@@ -955,6 +958,13 @@
     if (mode !== "playing") return;
 
     elapsedTime += dt;
+    timeLeft -= dt;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      updateHUD();
+      setGameOver("Time ran out before you finished the delivery!");
+      return;
+    }
 
     // Player movement
     let mx = 0, my = 0;
