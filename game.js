@@ -915,9 +915,12 @@
         resolveCircleWall(g, w);
       }
 
-      // Catch check
-      if (dToPlayer <= g.r + player.r - 1 && !player.hidden) {
-        setGameOver("A patrol guard caught you in the open.");
+      // Catch / Detection Area check
+      const detectRadius = g.detectRadius || 68;
+      if (dToPlayer <= detectRadius && !player.hidden) {
+        g.state = "alert";
+        g.suspicion = 1;
+        setGameOver("You entered a guard's detection area!");
         return;
       }
       if (g.state === "alert" && dToPlayer <= g.r + player.r + 3) {
@@ -1337,8 +1340,30 @@
       );
     }
 
-    // Guard Vision Cones
+    // Guard Detection Areas (visible ring to avoid) & Vision Cones
     for (const g of guards) {
+      const detectRadius = g.detectRadius || 68;
+      const pulse = Math.sin(elapsedTime * 4) * 3;
+
+      ctx.save();
+      ctx.fillStyle = g.state === "alert"
+        ? "rgba(248, 113, 113, 0.24)"
+        : "rgba(239, 68, 68, 0.13)";
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, detectRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = g.state === "alert"
+        ? "rgba(248, 113, 113, 0.9)"
+        : "rgba(248, 113, 113, 0.62)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, detectRadius + pulse * 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
       let cIn = "rgba(251, 191, 36, 0.28)";
       if (g.state === "alert") cIn = "rgba(248, 113, 113, 0.48)";
       else if (g.state === "investigate" || g.suspicion > 0.2) cIn = "rgba(251, 146, 60, 0.38)";
