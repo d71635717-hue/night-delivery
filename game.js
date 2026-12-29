@@ -13,6 +13,7 @@
   const hudLevel = document.getElementById("hud-level");
   const hudParcels = document.getElementById("hud-parcels");
   const hudPebbles = document.getElementById("hud-pebbles");
+  const hudLives = document.getElementById("hud-lives");
   const hudTime = document.getElementById("hud-time");
   const statusBadge = document.getElementById("status-badge");
   const statusText = document.getElementById("status-text");
@@ -578,6 +579,8 @@
       hidden: false,
       sneaking: false,
       hasPackage: false,
+      lives: 3,
+      invulnTimer: 0,
       dashTimer: 0,
       dashCooldown: 0,
       dashDx: 0,
@@ -827,6 +830,9 @@
     hudLevel.textContent = `${levelIndex + 1} / ${LEVELS.length}`;
     hudParcels.textContent = `${delivered} / ${drops.length}`;
     hudPebbles.textContent = `${player.pebbles}`;
+    if (hudLives) {
+      hudLives.textContent = player.lives > 0 ? "❤️".repeat(player.lives) : "🖤";
+    }
     hudTime.textContent = formatTime(elapsedTime);
 
     if (!player.hasPackage) {
@@ -860,6 +866,30 @@
       statusText.textContent = "HIDDEN";
     } else {
       statusText.textContent = "UNSEEN";
+    }
+  }
+
+  function handlePlayerHit(reason) {
+    if (player.invulnTimer > 0) return;
+    player.lives -= 1;
+    sfx.caught();
+    screenShake = 14;
+    updateHUD();
+
+    if (player.lives <= 0) {
+      setGameOver(reason);
+      return;
+    }
+
+    // Respawn safely at level start with brief invulnerability
+    player.x = level.start.x;
+    player.y = level.start.y;
+    player.invulnTimer = 2.0;
+    for (const g of guards) {
+      g.state = "patrol";
+      g.suspicion = 0;
+      g.target = null;
+      g.alertTimer = 0;
     }
   }
 
@@ -922,6 +952,7 @@
 
     player.sneaking = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
     if (player.dashCooldown > 0) player.dashCooldown -= dt;
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
 
     if (player.dashTimer > 0) {
       player.dashTimer -= dt;
@@ -1109,14 +1140,14 @@
         ? Math.max(86, g.detectRadiusBase + g.detectAmp)
         : g.detectRadiusBase + Math.sin(elapsedTime * 1.8 + guards.indexOf(g) * 1.4) * g.detectAmp;
       g.currentDetectRadius = detectRadius;
-      if (dToPlayer <= detectRadius && !player.hidden) {
+      if (dToPlayer <= detectRadius && !player.hidden && player.invulnTimer <= 0) {
         g.state = "alert";
         g.suspicion = 1;
-        setGameOver("You entered a guard's detection area!");
+        handlePlayerHit("You entered a guard's detection area!");
         return;
       }
-      if (g.state === "alert" && dToPlayer <= g.r + player.r + 3) {
-        setGameOver("A guard chased you down after spotting you.");
+      if (g.state === "alert" && dToPlayer <= g.r + player.r + 3 && player.invulnTimer <= 0) {
+        handlePlayerHit("A guard chased you down after spotting you.");
         return;
       }
     }
@@ -1132,8 +1163,8 @@
         // Player collision with moving vehicle
         const cx = clamp(player.x, car.x, car.x + car.w);
         const cy = clamp(player.y, car.y, car.y + car.h);
-        if (dist(player.x, player.y, cx, cy) < player.r - 1) {
-          setGameOver("You were hit by a passing vehicle!");
+        if (dist(player.x, player.y, cx, cy) < player.r - 1 && player.invulnTimer <= 0) {
+          handlePlayerHit("You were hit by a passing vehicle!");
           return;
         }
       }
@@ -1769,7 +1800,11 @@
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.rotate(player.angle);
-    if (player.hidden) ctx.globalAlpha = 0.52;
+    if (player.invulnTimer > 0 && Math.floor(elapsedTime * 14) % 2 === 0) {
+      ctx.globalAlpha = 0.25;
+    } else if (player.hidden) {
+      ctx.globalAlpha = 0.52;
+    }
 
     // Backpack parcel (only shown after collecting the package)
     if (player.hasPackage) {
