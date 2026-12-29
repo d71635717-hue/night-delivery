@@ -171,6 +171,19 @@
             { x: 400, y: 590 },
             { x: 960, y: 590 }
           ]
+        },
+        {
+          stationary: true,
+          x: 685,
+          y: 348,
+          baseAngle: Math.PI,
+          sweep: 0.45,
+          speed: 0,
+          viewDist: 230,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 685, y: 348 }
+          ]
         }
       ],
       cameras: []
@@ -422,13 +435,16 @@
       const wp0 = g.waypoints[0];
       const wp1 = g.waypoints[1] || wp0;
       return {
-        x: wp0.x,
-        y: wp0.y,
+        x: g.stationary ? g.x : wp0.x,
+        y: g.stationary ? g.y : wp0.y,
         r: 14,
-        angle: Math.atan2(wp1.y - wp0.y, wp1.x - wp0.x),
+        angle: g.stationary ? g.baseAngle : Math.atan2(wp1.y - wp0.y, wp1.x - wp0.x),
         speed: g.speed,
         viewDist: g.viewDist,
         viewAngle: g.viewAngle,
+        stationary: !!g.stationary,
+        baseAngle: g.baseAngle || 0,
+        sweep: g.sweep || 0,
         waypoints: g.waypoints.map(p => ({ ...p })),
         wpIndex: 1 % g.waypoints.length,
         state: "patrol", // patrol, investigate, alert
@@ -857,7 +873,11 @@
       }
 
       // Movement by state
-      if (g.state === "alert" && g.target) {
+      if (g.stationary && g.state !== "alert") {
+        // Fixed-position guard watches the road with a gentle scan
+        const targetAngle = g.baseAngle + Math.sin(elapsedTime * 0.9) * g.sweep;
+        g.angle = moveTowardsAngle(g.angle, targetAngle, 2.2 * dt);
+      } else if (g.state === "alert" && g.target) {
         const ta = Math.atan2(g.target.y - g.y, g.target.x - g.x);
         g.angle = moveTowardsAngle(g.angle, ta, 5.5 * dt);
         const chaseSpd = g.speed * 1.45;
