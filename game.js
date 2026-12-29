@@ -531,6 +531,148 @@
       cameras: [
         { x: 486, y: 410, baseAngle: Math.PI * 0.75, sweep: 0.65, speed: 1.0, viewDist: 175, viewAngle: 0.42 }
       ]
+    },
+    {
+      name: "Midnight District",
+      timeLimit: 135,
+      start: { x: 82, y: 348 },
+      exit: { x: 34, y: 304, w: 72, h: 88 },
+      pickup: { x: 158, y: 348 },
+      pebbles: 6,
+      walls: [
+        // Outer brick walls
+        { x: 0, y: 0, w: W, h: 20 },
+        { x: 0, y: H - 20, w: W, h: 20 },
+        { x: 0, y: 0, w: 20, h: H },
+        { x: W - 20, y: 0, w: 20, h: H },
+        // Dense final neighborhood houses
+        { x: 175, y: 112, w: 128, h: 96 },
+        { x: 175, y: 412, w: 128, h: 96 },
+        { x: 478, y: 112, w: 128, h: 100 },
+        { x: 478, y: 412, w: 128, h: 100 },
+        { x: 778, y: 112, w: 132, h: 100 },
+        { x: 778, y: 412, w: 132, h: 100 }
+      ],
+      obstacles: [
+        // Shipping crates & boxes
+        { type: "box", x: 325, y: 140, w: 28, h: 28 },
+        { type: "box", x: 325, y: 172, w: 28, h: 28 },
+        { type: "box", x: 626, y: 430, w: 28, h: 28 },
+        { type: "box", x: 626, y: 462, w: 28, h: 28 },
+        { type: "box", x: 932, y: 140, w: 28, h: 28 },
+        { type: "box", x: 932, y: 445, w: 28, h: 28 },
+        // Parked cars
+        { type: "car", x: 190, y: 245, w: 72, h: 36, color: "#64748b" },
+        { type: "car", x: 492, y: 245, w: 72, h: 36, color: "#dc2626" },
+        { type: "car", x: 794, y: 530, w: 74, h: 36, color: "#0284c7" },
+        { type: "car", x: 980, y: 245, w: 74, h: 36, color: "#7c3aed" }
+      ],
+      movingCars: [
+        { x: 160, y: 38, w: 68, h: 34, vx: 155, vy: 0, minX: 40, maxX: 1020, color: "#f59e0b" },
+        { x: 880, y: 332, w: 68, h: 34, vx: -145, vy: 0, minX: 40, maxX: 1020, color: "#38bdf8" },
+        { x: 420, y: 604, w: 68, h: 34, vx: 140, vy: 0, minX: 40, maxX: 1020, color: "#ec4899" }
+      ],
+      shadows: [
+        { x: 308, y: 220, w: 58, h: 68 },
+        { x: 308, y: 430, w: 58, h: 68 },
+        { x: 610, y: 120, w: 56, h: 86 },
+        { x: 610, y: 495, w: 56, h: 68 },
+        { x: 916, y: 185, w: 62, h: 64 },
+        { x: 916, y: 485, w: 62, h: 64 }
+      ],
+      lamps: [
+        { x: 115, y: 110, r: 125 },
+        { x: 420, y: 305, r: 130 },
+        { x: 720, y: 305, r: 130 },
+        { x: 1020, y: 305, r: 130 },
+        { x: 420, y: 575, r: 125 },
+        { x: 720, y: 575, r: 125 }
+      ],
+      drops: [
+        { x: 542, y: 56, r: 26, label: "A" },
+        { x: 542, y: 580, r: 26, label: "B" },
+        { x: 1035, y: 580, r: 28, label: "C" }
+      ],
+      guards: [
+        {
+          speed: 104,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.3,
+          detectRadiusBase: 60,
+          detectAmp: 16,
+          waypoints: [
+            { x: 422, y: 60 },
+            { x: 422, y: 615 }
+          ]
+        },
+        {
+          speed: 106,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.3,
+          detectRadiusBase: 62,
+          detectAmp: 18,
+          waypoints: [
+            { x: 722, y: 615 },
+            { x: 722, y: 60 }
+          ]
+        },
+        {
+          speed: 110,
+          viewDist: 205,
+          viewAngle: Math.PI / 3.4,
+          detectRadiusBase: 56,
+          detectAmp: 16,
+          waypoints: [
+            { x: 315, y: 348 },
+            { x: 645, y: 348 },
+            { x: 645, y: 120 },
+            { x: 315, y: 120 }
+          ]
+        },
+        {
+          speed: 98,
+          viewDist: 220,
+          viewAngle: Math.PI / 3.2,
+          detectRadiusBase: 72,
+          detectAmp: 20,
+          waypoints: [
+            { x: 745, y: 590 },
+            { x: 1030, y: 590 },
+            { x: 1030, y: 60 },
+            { x: 745, y: 60 }
+          ]
+        },
+        {
+          speed: 92,
+          viewDist: 205,
+          viewAngle: Math.PI / 3.4,
+          detectRadiusBase: 58,
+          detectAmp: 14,
+          waypoints: [
+            { x: 135, y: 56 },
+            { x: 960, y: 56 }
+          ]
+        },
+        {
+          stationary: true,
+          x: 938,
+          y: 348,
+          baseAngle: Math.PI,
+          sweep: 0.55,
+          detectRadiusBase: 76,
+          detectAmp: 20,
+          speed: 0,
+          viewDist: 240,
+          viewAngle: Math.PI / 3.3,
+          waypoints: [
+            { x: 938, y: 348 }
+          ]
+        }
+      ],
+      cameras: [
+        { x: 478, y: 412, baseAngle: Math.PI * 0.78, sweep: 0.72, speed: 1.05, viewDist: 185, viewAngle: 0.42 },
+        { x: 778, y: 212, baseAngle: -Math.PI * 0.72, sweep: 0.75, speed: 1.15, viewDist: 185, viewAngle: 0.42 }
+      ]
     }
   ];
 
