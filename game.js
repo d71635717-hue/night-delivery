@@ -444,7 +444,7 @@
       pulse: 0
     };
 
-    drops = def.drops.map(d => ({ ...d, delivered: false, pulse: Math.random() * Math.PI * 2 }));
+    drops = def.drops.map(d => ({ ...d, delivered: false, progress: 0, pulse: Math.random() * Math.PI * 2 }));
     pebbles = [];
     ripples = [];
     particles = [];
@@ -811,14 +811,23 @@
       }
     }
 
-    // Drop zones check (only active after collecting the package)
+    // Drop zones check (must stand inside the zone to complete delivery)
     for (const d of drops) {
       d.pulse += dt * 3.2;
-      if (player.hasPackage && !d.delivered && dist(player.x, player.y, d.x, d.y) <= d.r + player.r) {
-        d.delivered = true;
-        sfx.drop();
-        spawnBurst(d.x, d.y, "#fbbf24", 18);
-        updateHUD();
+      if (player.hasPackage && !d.delivered) {
+        const inside = dist(player.x, player.y, d.x, d.y) <= d.r;
+        if (inside) {
+          d.progress = Math.min(1, d.progress + dt / 1.4);
+          if (d.progress >= 1) {
+            d.delivered = true;
+            d.progress = 1;
+            sfx.drop();
+            spawnBurst(d.x, d.y, "#fbbf24", 22);
+            updateHUD();
+          }
+        } else if (d.progress > 0) {
+          d.progress = Math.max(0, d.progress - dt * 0.9);
+        }
       }
     }
 
@@ -1349,6 +1358,15 @@
         ctx.beginPath();
         ctx.arc(d.x, d.y, pulseR, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Hold-to-deliver progress arc when standing inside zone
+        if (d.progress > 0) {
+          ctx.strokeStyle = "#34d399";
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r + 7, -Math.PI / 2, -Math.PI / 2 + d.progress * Math.PI * 2);
+          ctx.stroke();
+        }
 
         // Parcel box icon
         ctx.fillStyle = "#fbbf24";
