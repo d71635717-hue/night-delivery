@@ -937,31 +937,209 @@
     ctx.fill();
   }
 
+  function drawHouse(w, index) {
+    // Grass/yard pad around house edge
+    const roofColors = ["#27344f", "#2d2a4a", "#1f3542", "#312e42"];
+    const ridgeColors = ["#3b4d70", "#45406b", "#2f4e60", "#4a4563"];
+    const base = roofColors[index % roofColors.length];
+    const ridge = ridgeColors[index % ridgeColors.length];
+
+    // Drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.fillRect(w.x + 8, w.y + 10, w.w, w.h);
+
+    // Sidewalk / foundation border
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(w.x - 4, w.y - 4, w.w + 8, w.h + 8);
+
+    // House walls base
+    ctx.fillStyle = "#1c2538";
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+
+    // Pitched roof slopes
+    const pad = 10;
+    const midY = w.y + w.h / 2;
+    ctx.fillStyle = base;
+    ctx.fillRect(w.x + 4, w.y + 4, w.w - 8, w.h - 8);
+
+    // Upper & lower shaded roof facets for 3D top-down depth
+    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+    ctx.beginPath();
+    ctx.moveTo(w.x + 4, w.y + 4);
+    ctx.lineTo(w.x + w.w - 4, w.y + 4);
+    ctx.lineTo(w.x + w.w - pad, midY);
+    ctx.lineTo(w.x + pad, midY);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+    ctx.beginPath();
+    ctx.moveTo(w.x + pad, midY);
+    ctx.lineTo(w.x + w.w - pad, midY);
+    ctx.lineTo(w.x + w.w - 4, w.y + w.h - 4);
+    ctx.lineTo(w.x + 4, w.y + w.h - 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Roof ridge line
+    ctx.strokeStyle = ridge;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(w.x + pad, midY);
+    ctx.lineTo(w.x + w.w - pad, midY);
+    ctx.stroke();
+
+    // Roof border
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+
+    // Chimney
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(w.x + w.w - 26, w.y + 16, 14, 14);
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(w.x + w.w - 22, w.y + 20, 6, 6);
+
+    // Warm lit windows along front/back eaves
+    const winCount = Math.max(2, Math.floor((w.w - 30) / 42));
+    const spacing = w.w / (winCount + 1);
+    for (let i = 1; i <= winCount; i++) {
+      const wx = w.x + spacing * i - 7;
+      const isLit = (index + i) % 3 !== 0;
+      ctx.fillStyle = isLit ? "#fbbf24" : "#1e293b";
+      if (isLit) {
+        ctx.shadowColor = "rgba(251, 191, 36, 0.7)";
+        ctx.shadowBlur = 8;
+      }
+      ctx.fillRect(wx, w.y + w.h - 6, 14, 4);
+      ctx.fillRect(wx, w.y + 2, 14, 4);
+      ctx.shadowBlur = 0;
+    }
+
+    // Small front porch / doormat on south side
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(w.x + w.w / 2 - 14, w.y + w.h, 28, 7);
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(w.x + w.w / 2 - 7, w.y + w.h + 1, 14, 4);
+  }
+
+  function drawBrickWall(w) {
+    // Perimeter brick/stone wall with mortar lines
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = "#293548";
+    ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
+
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.65)";
+    ctx.lineWidth = 1;
+    if (w.w > w.h) {
+      for (let x = w.x; x < w.x + w.w; x += 24) {
+        ctx.beginPath();
+        ctx.moveTo(x, w.y);
+        ctx.lineTo(x, w.y + w.h);
+        ctx.stroke();
+      }
+    } else {
+      for (let y = w.y; y < w.y + w.h; y += 24) {
+        ctx.beginPath();
+        ctx.moveTo(w.x, y);
+        ctx.lineTo(w.x + w.w, y);
+        ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(w.x, w.y, w.w, w.h);
+  }
+
+  function drawNeighborhoodRoads() {
+    // Dark green-slate neighborhood lawn base
+    ctx.fillStyle = "#111f1d";
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle lawn texture stripes
+    ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+    for (let x = 0; x < W; x += 36) {
+      ctx.fillRect(x, 0, 18, H);
+    }
+
+    // Main Horizontal & Vertical Neighborhood Roads (asphalt + sidewalks + lane markings)
+    const hRoads = [
+      { y: 20, h: 72 },
+      { y: 310, h: 76 },
+      { y: 580, h: 78 }
+    ];
+    const vRoads = [
+      { x: 40, w: 92 },
+      { x: 378, w: 90 },
+      { x: 678, w: 90 },
+      { x: 990, w: 90 }
+    ];
+
+    // Sidewalks
+    ctx.fillStyle = "#2c3647";
+    for (const r of hRoads) ctx.fillRect(0, r.y - 10, W, r.h + 20);
+    for (const r of vRoads) ctx.fillRect(r.x - 10, 0, r.w + 20, H);
+
+    // Asphalt
+    ctx.fillStyle = "#18202c";
+    for (const r of hRoads) ctx.fillRect(0, r.y, W, r.h);
+    for (const r of vRoads) ctx.fillRect(r.x, 0, r.w, H);
+
+    // Curbs
+    ctx.strokeStyle = "rgba(203, 213, 225, 0.16)";
+    ctx.lineWidth = 2;
+    for (const r of hRoads) {
+      ctx.beginPath();
+      ctx.moveTo(0, r.y); ctx.lineTo(W, r.y);
+      ctx.moveTo(0, r.y + r.h); ctx.lineTo(W, r.y + r.h);
+      ctx.stroke();
+    }
+    for (const r of vRoads) {
+      ctx.beginPath();
+      ctx.moveTo(r.x, 0); ctx.lineTo(r.x, H);
+      ctx.moveTo(r.x + r.w, 0); ctx.lineTo(r.x + r.w, H);
+      ctx.stroke();
+    }
+
+    // Dashed yellow center lane markings
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.32)";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([18, 16]);
+    for (const r of hRoads) {
+      ctx.beginPath();
+      ctx.moveTo(0, r.y + r.h / 2);
+      ctx.lineTo(W, r.y + r.h / 2);
+      ctx.stroke();
+    }
+    for (const r of vRoads) {
+      ctx.beginPath();
+      ctx.moveTo(r.x + r.w / 2, 0);
+      ctx.lineTo(r.x + r.w / 2, H);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Crosswalks at intersections
+    ctx.fillStyle = "rgba(226, 232, 240, 0.22)";
+    for (const hr of hRoads) {
+      for (const vr of vRoads) {
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(vr.x + 12 + i * 18, hr.y - 6, 10, 5);
+          ctx.fillRect(vr.x + 12 + i * 18, hr.y + hr.h + 1, 10, 5);
+        }
+      }
+    }
+  }
+
   function render() {
     ctx.save();
     if (screenShake > 0.2) {
       ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
     }
 
-    // Asphalt ground
-    ctx.fillStyle = "#0e1525";
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle city tile grid
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 40) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, H);
-      ctx.stroke();
-    }
-    for (let y = 0; y < H; y += 40) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
-      ctx.stroke();
-    }
+    // Neighborhood lawns, sidewalks, asphalt roads, lane lines & crosswalks
+    drawNeighborhoodRoads();
 
     if (!level) {
       ctx.restore();
@@ -971,8 +1149,8 @@
     // Streetlight pools
     for (const l of level.lamps) {
       const g = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, l.r);
-      g.addColorStop(0, "rgba(251, 191, 36, 0.16)");
-      g.addColorStop(0.6, "rgba(251, 191, 36, 0.05)");
+      g.addColorStop(0, "rgba(251, 191, 36, 0.24)");
+      g.addColorStop(0.55, "rgba(251, 191, 36, 0.08)");
       g.addColorStop(1, "rgba(251, 191, 36, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -1077,15 +1255,29 @@
       drawVisionCone(g.x, g.y, g.angle, g.viewAngle, g.viewDist, cIn, "rgba(0, 0, 0, 0)");
     }
 
-    // Walls / Buildings
-    for (const w of level.walls) {
-      ctx.fillStyle = "#18233a";
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-      ctx.fillStyle = "#202e4a";
-      ctx.fillRect(w.x + 3, w.y + 3, Math.max(0, w.w - 6), Math.max(0, w.h - 10));
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    // Perimeter brick walls & neighborhood houses
+    for (let i = 0; i < level.walls.length; i++) {
+      const w = level.walls[i];
+      if (i < 4) {
+        drawBrickWall(w);
+      } else {
+        drawHouse(w, i - 4);
+      }
+    }
+
+    // Physical streetlight lamp posts & glowing bulbs
+    for (const l of level.lamps) {
+      ctx.fillStyle = "#475569";
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fef08a";
+      ctx.shadowColor = "#fbbf24";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
     }
 
     // Cameras body
