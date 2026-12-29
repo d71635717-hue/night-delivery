@@ -375,6 +375,116 @@
         { x: 390, y: 230, baseAngle: Math.PI * 0.45, sweep: 0.7, speed: 1.0, viewDist: 175, viewAngle: 0.42 },
         { x: 840, y: 320, baseAngle: Math.PI, sweep: 0.85, speed: 1.15, viewDist: 185, viewAngle: 0.4 }
       ]
+    },
+    {
+      name: "Maple Ridge",
+      start: { x: 82, y: 605 },
+      exit: { x: 36, y: 562, w: 72, h: 84 },
+      pickup: { x: 158, y: 545 },
+      pebbles: 5,
+      walls: [
+        // Outer brick walls
+        { x: 0, y: 0, w: W, h: 20 },
+        { x: 0, y: H - 20, w: W, h: 20 },
+        { x: 0, y: 0, w: 20, h: H },
+        { x: W - 20, y: 0, w: 20, h: H },
+        // More neighborhood houses
+        { x: 155, y: 112, w: 130, h: 90 },
+        { x: 155, y: 222, w: 130, h: 74 },
+        { x: 155, y: 410, w: 130, h: 84 },
+
+        { x: 486, y: 112, w: 118, h: 86 },
+        { x: 486, y: 218, w: 118, h: 78 },
+        { x: 486, y: 410, w: 132, h: 90 },
+
+        { x: 786, y: 112, w: 120, h: 90 },
+        { x: 786, y: 222, w: 120, h: 74 },
+        { x: 786, y: 410, w: 120, h: 88 },
+
+        { x: 960, y: 112, w: 120, h: 120 }
+      ],
+      obstacles: [
+        // Shipping boxes & crates
+        { type: "box", x: 300, y: 185, w: 26, h: 26 },
+        { type: "box", x: 300, y: 215, w: 26, h: 26 },
+        { type: "box", x: 625, y: 420, w: 28, h: 28 },
+        { type: "box", x: 625, y: 452, w: 28, h: 28 },
+        { type: "box", x: 916, y: 430, w: 28, h: 28 },
+        { type: "box", x: 304, y: 470, w: 26, h: 26 },
+        // Parked cars
+        { type: "car", x: 170, y: 525, w: 70, h: 34, color: "#64748b" },
+        { type: "car", x: 500, y: 525, w: 74, h: 36, color: "#0284c7" },
+        { type: "car", x: 798, y: 318, w: 72, h: 34, color: "#dc2626" },
+        { type: "car", x: 980, y: 256, w: 70, h: 34, color: "#4f46e5" }
+      ],
+      movingCars: [
+        { x: 140, y: 38, w: 68, h: 34, vx: 145, vy: 0, minX: 40, maxX: 1020, color: "#f59e0b" },
+        { x: 860, y: 332, w: 68, h: 34, vx: -135, vy: 0, minX: 40, maxX: 1020, color: "#38bdf8" },
+        { x: 440, y: 604, w: 68, h: 34, vx: 125, vy: 0, minX: 40, maxX: 1020, color: "#a855f7" }
+      ],
+      shadows: [
+        { x: 292, y: 255, w: 76, h: 48 },
+        { x: 618, y: 120, w: 54, h: 95 },
+        { x: 626, y: 505, w: 56, h: 62 },
+        { x: 912, y: 120, w: 46, h: 100 },
+        { x: 916, y: 472, w: 62, h: 72 }
+      ],
+      lamps: [
+        { x: 120, y: 105, r: 125 },
+        { x: 375, y: 300, r: 130 },
+        { x: 675, y: 300, r: 130 },
+        { x: 985, y: 300, r: 130 },
+        { x: 675, y: 575, r: 125 }
+      ],
+      drops: [
+        { x: 545, y: 208, r: 26, label: "A" },
+        { x: 1025, y: 580, r: 28, label: "B" }
+      ],
+      guards: [
+        {
+          speed: 98,
+          viewDist: 210,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 422, y: 60 },
+            { x: 422, y: 615 }
+          ]
+        },
+        {
+          speed: 96,
+          viewDist: 215,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 722, y: 60 },
+            { x: 722, y: 615 }
+          ]
+        },
+        {
+          stationary: true,
+          x: 938,
+          y: 348,
+          baseAngle: Math.PI,
+          sweep: 0.5,
+          speed: 0,
+          viewDist: 235,
+          viewAngle: Math.PI / 3.4,
+          waypoints: [
+            { x: 938, y: 348 }
+          ]
+        },
+        {
+          speed: 90,
+          viewDist: 200,
+          viewAngle: Math.PI / 3.5,
+          waypoints: [
+            { x: 145, y: 57 },
+            { x: 980, y: 57 }
+          ]
+        }
+      ],
+      cameras: [
+        { x: 486, y: 410, baseAngle: Math.PI * 0.75, sweep: 0.65, speed: 1.0, viewDist: 175, viewAngle: 0.42 }
+      ]
     }
   ];
 
