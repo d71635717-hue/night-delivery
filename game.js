@@ -399,11 +399,24 @@
       pebbles: def.pebbles,
       hidden: false,
       sneaking: false,
+      hasPackage: false,
       dashTimer: 0,
       dashCooldown: 0,
       dashDx: 0,
       dashDy: 0,
       stepTimer: 0
+    };
+
+    const pickupPos = def.pickup || {
+      x: def.start.x + 68,
+      y: def.start.y - 40
+    };
+    level.pickupObj = {
+      x: pickupPos.x,
+      y: pickupPos.y,
+      r: 18,
+      collected: false,
+      pulse: 0
     };
 
     drops = def.drops.map(d => ({ ...d, delivered: false, pulse: Math.random() * Math.PI * 2 }));
@@ -626,7 +639,9 @@
     hudPebbles.textContent = `${player.pebbles}`;
     hudTime.textContent = formatTime(elapsedTime);
 
-    if (delivered < drops.length) {
+    if (!player.hasPackage) {
+      objectiveHint.textContent = "Collect the glowing package before starting deliveries";
+    } else if (delivered < drops.length) {
       objectiveHint.textContent = `Deliver ${drops.length - delivered} more parcel(s) to the glowing doors`;
     } else {
       objectiveHint.textContent = "All parcels dropped! Return to the green Extract Van";
@@ -748,10 +763,23 @@
     // Shadow cover check
     player.hidden = level.shadows.some(s => rectContains(s, player.x, player.y));
 
-    // Drop zones check
+    // Package pickup check (must collect before starting deliveries)
+    if (level.pickupObj && !level.pickupObj.collected) {
+      level.pickupObj.pulse += dt * 4;
+      if (dist(player.x, player.y, level.pickupObj.x, level.pickupObj.y) <= level.pickupObj.r + player.r) {
+        level.pickupObj.collected = true;
+        player.hasPackage = true;
+        sfx.drop();
+        spawnBurst(level.pickupObj.x, level.pickupObj.y, "#fbbf24", 20);
+        emitNoise(level.pickupObj.x, level.pickupObj.y, 90, "rgba(251, 191, 36, 0.45)", false);
+        updateHUD();
+      }
+    }
+
+    // Drop zones check (only active after collecting the package)
     for (const d of drops) {
       d.pulse += dt * 3.2;
-      if (!d.delivered && dist(player.x, player.y, d.x, d.y) <= d.r + player.r) {
+      if (player.hasPackage && !d.delivered && dist(player.x, player.y, d.x, d.y) <= d.r + player.r) {
         d.delivered = true;
         sfx.drop();
         spawnBurst(d.x, d.y, "#fbbf24", 18);
@@ -1182,6 +1210,43 @@
     ctx.textAlign = "center";
     ctx.fillText("VAN", ex.x + ex.w / 2, ex.y + ex.h / 2 + 4);
 
+    // Collectible Package Pickup (before delivery starts)
+    if (level.pickupObj && !level.pickupObj.collected) {
+      const pk = level.pickupObj;
+      const pr = pk.r + Math.sin(pk.pulse) * 4;
+      const glow = ctx.createRadialGradient(pk.x, pk.y, 4, pk.x, pk.y, pr + 22);
+      glow.addColorStop(0, "rgba(251, 191, 36, 0.55)");
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(pk.x, pk.y, pr + 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#fde047";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pk.x, pk.y, pr, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Box graphic
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(pk.x - 10, pk.y - 10, 20, 20);
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(pk.x - 10, pk.y - 10, 20, 20);
+      ctx.beginPath();
+      ctx.moveTo(pk.x - 10, pk.y);
+      ctx.lineTo(pk.x + 10, pk.y);
+      ctx.moveTo(pk.x, pk.y - 10);
+      ctx.lineTo(pk.x, pk.y + 10);
+      ctx.stroke();
+
+      ctx.fillStyle = "#fef08a";
+      ctx.font = "bold 10px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("PICKUP", pk.x, pk.y - 22);
+    }
+
     // Drop Zones
     for (const d of drops) {
       if (d.delivered) {
@@ -1195,6 +1260,17 @@
         ctx.fillStyle = "#34d399";
         ctx.font = "bold 14px 'Segoe UI', sans-serif";
         ctx.fillText("✓", d.x, d.y + 5);
+      } else if (!player.hasPackage) {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 0.9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.font = "bold 11px 'Segoe UI', sans-serif";
+        ctx.fillText("LOCK", d.x, d.y + 4);
       } else {
         const pulseR = d.r + Math.sin(d.pulse) * 4;
         const glow = ctx.createRadialGradient(d.x, d.y, 4, d.x, d.y, pulseR + 18);
@@ -1343,9 +1419,11 @@
     ctx.rotate(player.angle);
     if (player.hidden) ctx.globalAlpha = 0.52;
 
-    // Backpack parcel
-    ctx.fillStyle = "#f59e0b";
-    ctx.fillRect(-13, -7, 10, 14);
+    // Backpack parcel (only shown after collecting the package)
+    if (player.hasPackage) {
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillRect(-13, -7, 10, 14);
+    }
 
     // Body
     ctx.fillStyle = player.hidden ? "#38bdf8" : "#0ea5e9";
