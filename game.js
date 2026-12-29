@@ -14,6 +14,7 @@
   const hudParcels = document.getElementById("hud-parcels");
   const hudPebbles = document.getElementById("hud-pebbles");
   const hudLives = document.getElementById("hud-lives");
+  const hudScore = document.getElementById("hud-score");
   const hudTime = document.getElementById("hud-time");
   const statusBadge = document.getElementById("status-badge");
   const statusText = document.getElementById("status-text");
@@ -43,6 +44,7 @@
   const winSubtitle = document.getElementById("win-subtitle");
   const winTime = document.getElementById("win-time");
   const winRank = document.getElementById("win-rank");
+  const winScore = document.getElementById("win-score");
 
   // Audio (Procedural Web Audio)
   let audioCtx = null;
@@ -538,6 +540,7 @@
   let level = null;
   let elapsedTime = 0;
   let timesSpotted = 0;
+  let score = 0;
   let screenShake = 0;
 
   let player = null;
@@ -833,6 +836,9 @@
     if (hudLives) {
       hudLives.textContent = player.lives > 0 ? "❤️".repeat(player.lives) : "🖤";
     }
+    if (hudScore) {
+      hudScore.textContent = `${score}`;
+    }
     hudTime.textContent = formatTime(elapsedTime);
 
     if (!player.hasPackage) {
@@ -907,8 +913,15 @@
   function setWin() {
     mode = "win";
     sfx.win();
+    if (timesSpotted === 0) {
+      score += 300; // Stealth bonus for avoiding detection
+    }
+    updateHUD();
     winTime.textContent = formatTime(elapsedTime);
     winRank.textContent = timesSpotted === 0 ? "GHOST" : timesSpotted === 1 ? "SHADOW" : "SWIFT";
+    if (winScore) {
+      winScore.textContent = timesSpotted === 0 ? `${score} (+300)` : `${score}`;
+    }
     if (levelIndex < LEVELS.length - 1) {
       winBadge.textContent = "BLOCK CLEARED";
       winTitle.textContent = level.name.toUpperCase();
@@ -1007,6 +1020,7 @@
           if (d.progress >= 1) {
             d.delivered = true;
             d.progress = 1;
+            score += 500;
             sfx.drop();
             spawnBurst(d.x, d.y, "#fbbf24", 22);
             updateHUD();
@@ -1898,6 +1912,7 @@
 
   function startGame() {
     ensureAudio();
+    score = 0;
     overlayTitle.classList.add("hidden");
     overlayPause.classList.add("hidden");
     overlayGameOver.classList.add("hidden");
